@@ -1,14 +1,14 @@
 // Service worker: runs refreshes, stores usage, draws the badge.
 import { findUnits, mergeUnits, primaryUnit } from './parse.js';
 
-// A refresh first loads my.te.eg in a hidden frame inside an offscreen document
-// ('bg' below), so nothing appears on screen. If that fails it falls back to a
-// minimized, unfocused window and remembers to use the window for a day.
-const BG = 'bg';
+// A refresh opens my.te.eg in a minimized, unfocused window, logs in there if
+// needed, reads the overview and closes the window. (A hidden offscreen frame
+// was tried in 1.1.x: Chrome blocks the portal's login cookie inside a frame.)
 const OVERVIEW = 'https://my.te.eg/echannel/#/accountoverview';
 const DEFAULTS = { intervalMin: 120, lowThreshold: 10, notify: true };
-const LIMIT_MS = { frame: 45_000, window: 90_000 };
-const FRAME_RETRY_MS = 24 * 3600_000;
+const LIMIT_MS = 90_000;
+// gauges may not draw in a minimized window; API numbers alone are then enough
+const API_ONLY_WAIT_MS = 6_000;
 
 // Handlers read-modify-write storage, so run them one at a time.
 let chain = Promise.resolve();
@@ -105,6 +105,17 @@ async function onJson(tabId, url, data) {
   // No gauges read yet from this tab: store what the API said for now.
   const { dom = {} } = await session.get('dom');
   if (!dom[tabId] || Date.now() - dom[tabId].at > 60_000) await commit(units, 'api');
+
+  const { run } = await session.get('run');
+  if (run && run.tabId === tabId) {
+    setTimeout(() => serial(async () => {
+      const { run: still } = await session.get('run');
+      if (still && still.tabId === tabId) {
+        await log('gauges not drawn, using the API numbers');
+        await finish(tabId, 'idle');
+      }
+    }), API_ONLY_WAIT_MS);
+  }
 }
 
 async function onDom(tabId, units) {
@@ -130,41 +141,19 @@ async function log(line) {
 
 async function refresh() {
   const { run } = await session.get('run');
-  if (run && Date.now() - run.started < LIMIT_MS[run.mode] + 10_000) return { busy: true };
-  const { frameFailedAt = 0 } = await local.get('frameFailedAt');
-  const mode = Date.now() - frameFailedAt < FRAME_RETRY_MS ? 'window' : 'frame';
+  if (run && Date.now() - run.started < LIMIT_MS + 10_000) return { busy: true };
   await setStatus('refreshing');
-  await startRun(mode, []);
+  const win = await chrome.windows.create({ url: OVERVIEW, state: 'minimized', focused: false });
+  await session.set({ run: { mode: 'window', started: Date.now(), tabId: win.tabs[0].id, windowId: win.id, trace: [] } });
+  await log('opened minimized window');
+  chrome.alarms.create('runTimeout', { delayInMinutes: LIMIT_MS / 60_000 });
   return { started: true };
-}
-
-async function startRun(mode, trace) {
-  await closeOffscreen();
-  const run = { mode, started: Date.now(), trace };
-  if (mode === 'frame') {
-    run.tabId = BG;
-    await session.set({ run });
-    await log('opening hidden page');
-    await chrome.offscreen.createDocument({
-      url: 'offscreen.html',
-      reasons: [chrome.offscreen.Reason.DOM_SCRAPING],
-      justification: 'Read the WE usage numbers from my.te.eg in the background.',
-    });
-  } else {
-    const win = await chrome.windows.create({ url: OVERVIEW, state: 'minimized', focused: false });
-    run.tabId = win.tabs[0].id;
-    run.windowId = win.id;
-    await session.set({ run });
-    await log('opened minimized window');
-  }
-  chrome.alarms.create('runTimeout', { delayInMinutes: LIMIT_MS[mode] / 60_000 });
 }
 
 async function endRun(run) {
   await session.remove('run');
   await chrome.alarms.clear('runTimeout');
-  if (run.mode === 'frame') await closeOffscreen();
-  else if (run.windowId) { try { await chrome.windows.remove(run.windowId); } catch (_) {} }
+  try { await chrome.windows.remove(run.windowId); } catch (_) { /* already closed */ }
   const { json = {}, dom = {} } = await session.get(['json', 'dom']);
   delete json[run.tabId]; delete dom[run.tabId];
   await session.set({ json, dom });
@@ -194,20 +183,11 @@ async function onRunTimeout() {
     await commit(json[run.tabId].units, 'api');
     return finish(run.tabId, 'idle');
   }
-  await log('no usage after ' + LIMIT_MS[run.mode] / 1000 + ' s');
+  await log('no usage after ' + LIMIT_MS / 1000 + ' s');
   const { run: last } = await session.get('run');
   await endRun(last);
-  if (last.mode === 'frame') {
-    // hidden page did not work here: use a minimized window, and keep using it for a day
-    await local.set({ frameFailedAt: Date.now() });
-    return startRun('window', [...last.trace, '--- hidden page failed, trying a minimized window ---']);
-  }
   await saveTrace(last, 'timeout');
   await setStatus('error', 'Could not read the usage page. See Settings → Diagnostics, or open my.te.eg.');
-}
-
-async function closeOffscreen() {
-  try { await chrome.offscreen.closeDocument(); } catch (_) { /* none open */ }
 }
 
 // ---------- wiring ----------
@@ -223,10 +203,20 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.settings) setupAlarm();
 });
 
+// the user closed the refresh window: stop the run quietly
+chrome.windows.onRemoved.addListener((windowId) => serial(async () => {
+  const { run } = await session.get('run');
+  if (run && run.windowId === windowId) {
+    await log('window closed');
+    await session.remove('run');
+    await chrome.alarms.clear('runTimeout');
+    await saveTrace(run, 'cancelled');
+    await setStatus('idle');
+  }
+}));
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  // a normal my.te.eg tab is keyed by its tab id; the hidden frame has no tab
-  const fromSite = /^https://my.te.eg//.test(sender.url || '');
-  const tabId = sender.tab ? sender.tab.id : fromSite ? BG : null;
+  const tabId = sender.tab ? sender.tab.id : null;
   serial(async () => {
     switch (msg.type) {
       case 'hello': {
@@ -238,7 +228,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       case 'json': return onJson(tabId, msg.url, msg.data);
       case 'trace': {
         const { run } = await session.get('run');
-        if (run && (run.tabId === tabId || !sender.tab)) await log(msg.m);
+        if (run && run.tabId === tabId) await log(msg.m);
         return;
       }
       case 'dom': return onDom(tabId, msg.units);

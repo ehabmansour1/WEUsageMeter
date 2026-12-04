@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 (2026-12-05)
+
+- Fixed: since 1.1.0 every message from the my.te.eg page was dropped by a broken check, so refresh, background login and reading the page all stopped working.
+- Background refresh now uses a minimized window that never takes focus and closes itself. The hidden offscreen frame from 1.1.x is gone: Chrome blocks the portal's login cookie inside a frame.
+- When the gauges do not draw in the minimized window, the API numbers are used after 6 s instead of waiting for the timeout.
+- Closing the refresh window cancels the refresh quietly.
+- New `npm run e2e`: loads the real extension in headless Chrome against a local mock of my.te.eg (login, no login, wrong password).
+
 ## 1.1.1 (2026-12-04)
 
 - If the hidden background page cannot read the usage, the refresh falls back to a minimized, unfocused window (and keeps using it for a day) instead of failing.

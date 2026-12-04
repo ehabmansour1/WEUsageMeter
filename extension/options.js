@@ -35,7 +35,7 @@ async function init() {
 
   const lr = debug.lastRun;
   $('lastRun').textContent = lr
-    ? `${new Date(lr.at).toLocaleString()} · ${lr.mode === 'frame' ? 'hidden page' : 'minimized window'} · ${lr.result}\n\n${lr.trace.join('\n')}`
+    ? `${new Date(lr.at).toLocaleString()} · ${lr.result}\n\n${lr.trace.join('\n')}`
     : 'No background refresh yet.';
 
   const pick = $('rawPick');

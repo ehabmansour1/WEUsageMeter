@@ -1,13 +1,9 @@
 // Runs on my.te.eg (isolated world). Three jobs:
 //  1. relay API responses caught by hook.js to the background worker;
 //  2. read the usage gauges from the Account Overview page;
-//  3. in the hidden frame the extension opened itself, log in with the saved credentials.
+//  3. in the refresh window the extension opened itself, log in with the saved credentials.
 (() => {
-  // run in normal tabs, and in our own hidden frame (offscreen.html), nowhere else
-  const ours = 'chrome-extension://' + chrome.runtime.id;
-  const inOurFrame = window !== window.top && location.ancestorOrigins &&
-    location.ancestorOrigins[location.ancestorOrigins.length - 1] === ours;
-  if (window !== window.top && !inOurFrame) return;
+  if (window !== window.top) return;
 
   const send = (msg) => {
     try { chrome.runtime.sendMessage(msg).catch(() => {}); } catch (_) { /* extension reloaded */ }
@@ -61,7 +57,7 @@
       if (remaining == null || used == null) continue;
       units.push({ name: label, remaining, used, total: remaining + used });
     }
-    // all zeros = count-up animation that has not run (hidden frame); not real data
+    // all zeros = count-up animation that has not run (minimized window); not real data
     if (units.every((u) => !u.remaining && !u.used)) return [];
     return units;
   }
@@ -121,7 +117,7 @@
 
   let ctx = { managed: false, creds: null };
   let loggingIn = false;
-  // kept in memory: sessionStorage can be blocked inside a frame
+  // kept in memory too, in case sessionStorage is unavailable
   let loginTries = +(safe(() => sessionStorage.getItem('weu_login_tries')) || 0);
   function safe(f) { try { return f(); } catch (_) { return null; } }
 
@@ -195,8 +191,7 @@
       offOverviewSince = 0;
       const units = scrape();
       if (!units.length) {
-        // In a frame the portal cannot redirect to its login page by itself
-        // (it touches top.location), so after a while we go there ourselves.
+        // Session gone but the portal did not show its login page: go there ourselves.
         if (ctx.managed) {
           if (!emptyOverviewSince) emptyOverviewSince = Date.now();
           else if (Date.now() - emptyOverviewSince > 8000) {
@@ -231,7 +226,7 @@
 
   async function start() {
     try { ctx = (await chrome.runtime.sendMessage({ type: 'hello' })) || ctx; } catch (_) {}
-    trace(`script started in a ${inOurFrame ? 'hidden frame' : 'tab'}, saved login: ${ctx.creds ? 'yes' : 'no'}`);
+    trace(`script started, saved login: ${ctx.creds ? 'yes' : 'no'}`);
     setInterval(tick, 1000);
   }
 

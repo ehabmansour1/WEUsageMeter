@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- Tiny stand-in for my.te.eg used by the end-to-end test: a login form, a session
+     cookie, an Account Overview with gauges, and one usage API call. -->
+<html><head><meta charset="utf-8"><title>mock my.te.eg</title></head><body><div id="app"></div>
+<script>
+const app = document.getElementById('app');
+const logged = () => document.cookie.includes('sess=1');
+function render() {
+  const h = location.hash;
+  if (h.startsWith('#/login')) {
+    app.innerHTML = '<h2>Sign In</h2><label>Service number *</label><input id="n" type="text">' +
+      '<label>Service Type *</label><select id="t"><option>Mobile</option><option>Internet</option></select>' +
+      '<label>Password *</label><input id="p" type="password"><button id="b">Login</button><hr><button>Register</button><div id="err" role="alert"></div>';
+    document.getElementById('b').onclick = () => {
+      const ok = n.value === '0225551234' && t.value === 'Internet' && p.value === 'pw123';
+      if (!ok) { document.getElementById('err').textContent = 'Invalid service number or password'; return; }
+      document.cookie = 'sess=1; path=/; Secure';
+      setTimeout(() => { location.hash = '#/accountoverview'; }, 400);
+    };
+  } else if (h.startsWith('#/accountoverview')) {
+    app.innerHTML = '<h1>Overview</h1>';
+    if (!logged()) return;
+    fetch('/echannel/service/besapp/base/rest/busiservice/cz/cbs/bb/queryFreeUnit', { method: 'POST' })
+      .then((r) => r.json()).then(() => {
+        app.innerHTML += '<div><p>Home Internet</p><div><span>58</span><span>Remaining</span></div><div>191 Used</div></div>' +
+          '<div><p>Points</p><div><span>1,983</span> <span>Remaining</span></div><div>0 Used</div></div>';
+      });
+  } else app.innerHTML = '<h1>Home</h1>';
+}
+addEventListener('hashchange', render); render();
+</script></body></html>
