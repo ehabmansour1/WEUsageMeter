@@ -1,7 +1,7 @@
 // Runs on my.te.eg (isolated world). Three jobs:
 //  1. relay API responses caught by hook.js to the background worker;
 //  2. read the usage gauges from the Account Overview page;
-//  3. in the refresh window the extension opened itself, log in with the saved credentials.
+//  3. in the refresh tab the extension opened itself, log in with the saved credentials.
 (() => {
   if (window !== window.top) return;
 
@@ -57,7 +57,7 @@
       if (remaining == null || used == null) continue;
       units.push({ name: label, remaining, used, total: remaining + used });
     }
-    // all zeros = count-up animation that has not run (minimized window); not real data
+    // all zeros = count-up animation that has not run (background tab); not real data
     if (units.every((u) => !u.remaining && !u.used)) return [];
     return units;
   }

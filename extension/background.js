@@ -1,13 +1,13 @@
 // Service worker: runs refreshes, stores usage, draws the badge.
 import { findUnits, mergeUnits, primaryUnit } from './parse.js';
 
-// A refresh opens my.te.eg in a minimized, unfocused window, logs in there if
-// needed, reads the overview and closes the window. (A hidden offscreen frame
+// A refresh opens my.te.eg in a new background tab (not selected), logs in there
+// if needed, reads the overview and closes the tab. (A hidden offscreen frame
 // was tried in 1.1.x: Chrome blocks the portal's login cookie inside a frame.)
 const OVERVIEW = 'https://my.te.eg/echannel/#/accountoverview';
 const DEFAULTS = { intervalMin: 120, lowThreshold: 10, notify: true };
 const LIMIT_MS = 90_000;
-// gauges may not draw in a minimized window; API numbers alone are then enough
+// gauges may not draw in a background tab; API numbers alone are then enough
 const API_ONLY_WAIT_MS = 6_000;
 
 // Handlers read-modify-write storage, so run them one at a time.
@@ -143,9 +143,9 @@ async function refresh() {
   const { run } = await session.get('run');
   if (run && Date.now() - run.started < LIMIT_MS + 10_000) return { busy: true };
   await setStatus('refreshing');
-  const win = await chrome.windows.create({ url: OVERVIEW, state: 'minimized', focused: false });
-  await session.set({ run: { mode: 'window', started: Date.now(), tabId: win.tabs[0].id, windowId: win.id, trace: [] } });
-  await log('opened minimized window');
+  const tab = await chrome.tabs.create({ url: OVERVIEW, active: false });
+  await session.set({ run: { mode: 'tab', started: Date.now(), tabId: tab.id, trace: [] } });
+  await log('opened background tab');
   chrome.alarms.create('runTimeout', { delayInMinutes: LIMIT_MS / 60_000 });
   return { started: true };
 }
@@ -153,7 +153,7 @@ async function refresh() {
 async function endRun(run) {
   await session.remove('run');
   await chrome.alarms.clear('runTimeout');
-  try { await chrome.windows.remove(run.windowId); } catch (_) { /* already closed */ }
+  try { await chrome.tabs.remove(run.tabId); } catch (_) { /* already closed */ }
   const { json = {}, dom = {} } = await session.get(['json', 'dom']);
   delete json[run.tabId]; delete dom[run.tabId];
   await session.set({ json, dom });
@@ -203,11 +203,11 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.settings) setupAlarm();
 });
 
-// the user closed the refresh window: stop the run quietly
-chrome.windows.onRemoved.addListener((windowId) => serial(async () => {
+// the user closed the refresh tab: stop the run quietly
+chrome.tabs.onRemoved.addListener((tabId) => serial(async () => {
   const { run } = await session.get('run');
-  if (run && run.windowId === windowId) {
-    await log('window closed');
+  if (run && run.tabId === tabId) {
+    await log('tab closed');
     await session.remove('run');
     await chrome.alarms.clear('runTimeout');
     await saveTrace(run, 'cancelled');

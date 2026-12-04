@@ -24,7 +24,7 @@ Checking your WE ADSL / VDSL / fiber quota means opening my.te.eg, typing your s
 
 - **Remaining GB on the badge.** The toolbar icon shows how much of your WE home internet package is left, green, then orange, then red as it runs down.
 - **Everything in one click.** Remaining, used, total, percentage left, renewal date and your WE points.
-- **Refreshes itself in the background.** Every 30 minutes to 12 hours (you choose), or when you press refresh. It uses a minimized window that never takes focus and closes itself after about 15 seconds.
+- **Refreshes itself in the background.** Every 30 minutes to 12 hours (you choose), or when you press refresh. It opens my.te.eg in a new background tab (you stay where you are) and closes it after about 15 seconds.
 - **Low-quota alert.** A desktop notification when you drop below the number of GB you set.
 - **Background login.** Save your login once and the extension signs back in to my.te.eg in the background when the session expires.
 - **Light and dark mode.** Follows your system theme.
@@ -64,13 +64,13 @@ From source: clone this repo and load the `extension/` folder the same way.
 There is no public WE API, and the my.te.eg portal signs its requests, so the extension does not call the API itself. It lets the real website do the work:
 
 1. On `my.te.eg`, a content script reads the usage gauges ("58 Remaining · 191 Used") from the **Account Overview** page, and copies the JSON answers of the portal's own usage calls (for the unit and renewal date).
-2. **Refresh** opens `my.te.eg/echannel/#/accountoverview` in a minimized, unfocused window. If the session expired and you saved a login, it fills in the login form and presses **Login**, exactly as you would. Then it reads the numbers and closes the window. (A fully hidden frame does not work: Chrome blocks the portal's login cookie inside a frame.)
+2. **Refresh** opens `my.te.eg/echannel/#/accountoverview` in a new background tab, without switching to it. If the session expired and you saved a login, it fills in the login form and presses **Login**, exactly as you would. Then it reads the numbers and closes the tab. (A fully hidden frame does not work: Chrome blocks the portal's login cookie inside a frame.)
 3. The result is stored in `chrome.storage.local` and drawn on the badge.
 
 | File | Job |
 |---|---|
 | `extension/hook.js` | Runs in the page. Copies the portal's API responses (never the login calls) to the content script. |
-| `extension/content.js` | Reads the gauges, and logs in only inside the refresh window the extension opened. |
+| `extension/content.js` | Reads the gauges, and logs in only inside the refresh tab the extension opened. |
 | `extension/background.js` | Refresh schedule, badge, notifications, storage. |
 | `extension/parse.js` | Finds quotas in any JSON and merges them with the gauges. Unit-tested. |
 
@@ -107,7 +107,7 @@ Releases: bump the version in `extension/manifest.json` and `package.json`, add 
 
 - **الجيجات المتبقية على الأيقونة** بلون أخضر، ثم برتقالي، ثم أحمر لما الباقة تقرب تخلص.
 - **بضغطة واحدة:** المتبقي، المستخدم، إجمالي الباقة، النسبة، ميعاد التجديد، ونقاط WE.
-- **بتحدّث نفسها في الخلفية** كل فترة بتختارها، في نافذة مصغّرة ما بتاخدش التركيز وبتتقفل لوحدها في حوالي 15 ثانية.
+- **بتحدّث نفسها في الخلفية** كل فترة بتختارها، في تاب جديد في الخلفية (من غير ما تنتقل له) وبيتقفل لوحده في حوالي 15 ثانية.
 - **تنبيه** لما الباقي يقل عن عدد الجيجات اللي تحدده.
 - **بتسجّل دخول لوحدها في الخلفية** لو حفظت رقم الخدمة وكلمة السر (اختياري)، والبيانات بتفضل على جهازك بس.
 

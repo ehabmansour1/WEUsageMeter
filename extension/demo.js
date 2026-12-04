@@ -19,9 +19,9 @@ export const DEMO = {
     ],
     raw: {},
     lastRun: {
-      at: now - 4 * 60_000, mode: 'window', result: 'idle',
+      at: now - 4 * 60_000, mode: 'tab', result: 'idle',
       trace: [
-        '+0.1s opened minimized window',
+        '+0.1s opened background tab',
         '+0.4s script started, saved login: yes',
         '+0.4s at #/accountoverview',
         '+9.2s overview empty for 8 s, opening the login form',

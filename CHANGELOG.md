@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0 (2026-12-05)
+
+- Background refresh opens my.te.eg in a new background tab again (not selected, closed when done) instead of a minimized window.
+
 ## 1.2.0 (2026-12-05)
 
 - Fixed: since 1.1.0 every message from the my.te.eg page was dropped by a broken check, so refresh, background login and reading the page all stopped working.
