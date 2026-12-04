@@ -1,7 +1,9 @@
 // Service worker: runs refreshes, stores usage, draws the badge.
 import { findUnits, mergeUnits, primaryUnit } from './parse.js';
 
-const OVERVIEW = 'https://my.te.eg/echannel/#/accountoverview';
+// Background runs load my.te.eg in a hidden frame inside an offscreen document,
+// so no tab or window ever appears. 'bg' is that frame's key below.
+const BG = 'bg';
 const DEFAULTS = { intervalMin: 120, lowThreshold: 10, notify: true };
 const RUN_LIMIT_MS = 90_000;
 
@@ -114,8 +116,13 @@ async function onDom(tabId, units) {
 async function refresh() {
   const { run } = await session.get('run');
   if (run && Date.now() - run.started < RUN_LIMIT_MS) return { busy: true };
-  const tab = await chrome.tabs.create({ url: OVERVIEW, active: false });
-  await session.set({ run: { tabId: tab.id, started: Date.now() } });
+  await closeOffscreen();
+  await session.set({ run: { tabId: BG, started: Date.now() } });
+  await chrome.offscreen.createDocument({
+    url: 'offscreen.html',
+    reasons: [chrome.offscreen.Reason.DOM_SCRAPING],
+    justification: 'Read the WE usage numbers from my.te.eg in the background.',
+  });
   await setStatus('refreshing');
   chrome.alarms.create('runTimeout', { delayInMinutes: RUN_LIMIT_MS / 60_000 });
   return { started: true };
@@ -126,7 +133,7 @@ async function finish(tabId, state, msg = '') {
   if (!run || run.tabId !== tabId) return;
   await session.remove('run');
   await chrome.alarms.clear('runTimeout');
-  try { await chrome.tabs.remove(tabId); } catch (_) {}
+  await closeOffscreen();
   const { json = {}, dom = {} } = await session.get(['json', 'dom']);
   delete json[tabId]; delete dom[tabId];
   await session.set({ json, dom });
@@ -145,6 +152,10 @@ async function onRunTimeout() {
   }
 }
 
+async function closeOffscreen() {
+  try { await chrome.offscreen.closeDocument(); } catch (_) { /* none open */ }
+}
+
 // ---------- wiring ----------
 chrome.runtime.onInstalled.addListener(() => { setupAlarm(); renderBadge(); });
 chrome.runtime.onStartup.addListener(() => { setupAlarm(); renderBadge(); });
@@ -158,18 +169,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.settings) setupAlarm();
 });
 
-chrome.tabs.onRemoved.addListener(async (tabId) => {
-  const { run } = await session.get('run');
-  if (run && run.tabId === tabId) {
-    await session.remove('run');
-    await chrome.alarms.clear('runTimeout');
-    const { status } = await local.get('status');
-    if (status && status.state === 'refreshing') await setStatus('idle');
-  }
-});
-
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  const tabId = sender.tab && sender.tab.id;
+  // a normal my.te.eg tab is keyed by its tab id; the hidden frame has no tab
+  const fromSite = /^https://my.te.eg//.test(sender.url || '');
+  const tabId = sender.tab ? sender.tab.id : fromSite ? BG : null;
   (async () => {
     switch (msg.type) {
       case 'hello': {

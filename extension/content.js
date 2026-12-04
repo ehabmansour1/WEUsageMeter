@@ -1,9 +1,13 @@
 // Runs on my.te.eg (isolated world). Three jobs:
 //  1. relay API responses caught by hook.js to the background worker;
 //  2. read the usage gauges from the Account Overview page;
-//  3. in a tab the extension opened itself, log in with the saved credentials.
+//  3. in the hidden frame the extension opened itself, log in with the saved credentials.
 (() => {
-  if (window !== window.top) return;
+  // run in normal tabs, and in our own hidden frame (offscreen.html), nowhere else
+  const ours = 'chrome-extension://' + chrome.runtime.id;
+  const inOurFrame = window !== window.top && location.ancestorOrigins &&
+    location.ancestorOrigins[location.ancestorOrigins.length - 1] === ours;
+  if (window !== window.top && !inOurFrame) return;
 
   const send = (msg) => {
     try { chrome.runtime.sendMessage(msg).catch(() => {}); } catch (_) { /* extension reloaded */ }
@@ -53,6 +57,8 @@
       if (remaining == null || used == null) continue;
       units.push({ name: label, remaining, used, total: remaining + used });
     }
+    // all zeros = count-up animation that has not run (hidden frame); not real data
+    if (units.every((u) => !u.remaining && !u.used)) return [];
     return units;
   }
 
@@ -148,6 +154,7 @@
   let lastSig = '';
   let candidateSig = '';
   let offOverviewSince = 0;
+  let emptyOverviewSince = 0;
 
   async function tick() {
     const hash = location.hash || '';
@@ -163,7 +170,19 @@
     if (/accountoverview/i.test(hash)) {
       offOverviewSince = 0;
       const units = scrape();
-      if (!units.length) return;
+      if (!units.length) {
+        // In a frame the portal cannot redirect to its login page by itself
+        // (it touches top.location), so after a while we go there ourselves.
+        if (ctx.managed) {
+          if (!emptyOverviewSince) emptyOverviewSince = Date.now();
+          else if (Date.now() - emptyOverviewSince > 8000) {
+            emptyOverviewSince = 0;
+            location.hash = '#/login';
+          }
+        }
+        return;
+      }
+      emptyOverviewSince = 0;
       const sig = JSON.stringify(units);
       // wait for two equal reads so count-up animations have settled
       if (sig === candidateSig && sig !== lastSig) {

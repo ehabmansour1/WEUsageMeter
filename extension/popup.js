@@ -29,7 +29,7 @@ function color(pct) {
 }
 
 const STATUS = {
-  refreshing: { cls: 'info', text: 'Refreshing… reading your usage from my.te.eg in a background tab.' },
+  refreshing: { cls: 'info', text: 'Refreshing in the background…' },
   needLogin: { cls: 'warn', action: 'settings', actionText: 'Add login' },
   loginFailed: { cls: 'error', action: 'settings', actionText: 'Check login' },
   error: { cls: 'error' },
