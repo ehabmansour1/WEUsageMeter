@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>WE Usage Meter settings</title>
+  <link rel="stylesheet" href="ui.css">
+</head>
+<body class="options">
+  <div class="page">
+    <header>
+      <img src="icons/48.png" alt="" width="40" height="40">
+      <div>
+        <h1>WE Usage Meter</h1>
+        <p class="muted">Settings. An unofficial helper for my.te.eg, not made by Telecom Egypt.</p>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>WE login</h2>
+      <p class="muted">Needed only for background refreshes after your my.te.eg session ends. Saved in this browser's extension storage, and typed only into the login form on my.te.eg.</p>
+      <form id="credsForm" autocomplete="off">
+        <label class="field"><span>Service number</span>
+          <input id="number" type="text" inputmode="numeric" placeholder="e.g. 02xxxxxxxx" autocomplete="off">
+        </label>
+        <label class="field"><span>Service type</span>
+          <select id="stype" disabled><option>Internet</option></select>
+        </label>
+        <label class="field"><span>Password</span>
+          <span class="pw"><input id="password" type="password" autocomplete="new-password"><button type="button" id="showPw" class="btn">Show</button></span>
+        </label>
+        <div class="btns">
+          <button class="btn primary-btn" type="submit">Save login</button>
+          <button class="btn danger" type="button" id="forget">Forget login</button>
+          <span id="credsSaved" class="saved"></span>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Refresh</h2>
+      <label class="field"><span>Check usage in the background</span>
+        <select id="interval">
+          <option value="0">Off (only when I press refresh)</option>
+          <option value="30">Every 30 minutes</option>
+          <option value="60">Every hour</option>
+          <option value="120">Every 2 hours</option>
+          <option value="360">Every 6 hours</option>
+          <option value="720">Every 12 hours</option>
+        </select>
+      </label>
+      <p class="muted">A refresh opens my.te.eg in a background tab for a few seconds, then closes it.</p>
+      <label class="check"><input id="notify" type="checkbox"> Notify me when internet quota drops to</label>
+      <label class="field"><span>Low-quota threshold</span>
+        <input id="threshold" type="number" min="0" step="1">
+      </label>
+      <div class="btns"><span id="setSaved" class="saved"></span></div>
+    </section>
+
+    <section class="card">
+      <h2>Diagnostics</h2>
+      <p class="muted">The portal API calls seen recently. If the numbers look wrong, copy the raw response (your data, keep it private) into an issue after removing personal details.</p>
+      <table><thead><tr><th>Call</th><th>Quotas found</th><th>When</th></tr></thead><tbody id="calls"></tbody></table>
+      <label class="field"><span>Raw response</span><select id="rawPick"></select></label>
+      <pre id="raw">–</pre>
+      <div class="btns">
+        <button class="btn" id="copyRaw" type="button">Copy raw</button>
+        <button class="btn danger" id="clearAll" type="button">Clear usage and diagnostics</button>
+      </div>
+    </section>
+  </div>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

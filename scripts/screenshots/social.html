@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font: 16px/1.5 "Segoe UI", system-ui, sans-serif; color: #fff;
+    background: radial-gradient(1200px 600px at 10% 0%, #6d28d9 0%, transparent 60%),
+                radial-gradient(900px 600px at 100% 100%, #db2777 0%, transparent 55%), #1b0f2e;
+    display: flex; align-items: center; justify-content: center; gap: 70px; padding: 0 70px;
+  }
+  .copy { max-width: 600px; }
+  .tag { display: inline-flex; gap: 8px; align-items: center; background: rgba(255,255,255,.12); border-radius: 99px; padding: 6px 14px; font-size: 15px; }
+  h1 { font-size: 64px; line-height: 1.05; margin: 22px 0 14px; letter-spacing: -.02em; }
+  .ar { font-size: 26px; margin: 0 0 22px; opacity: .92; direction: rtl; text-align: left; unicode-bidi: plaintext; }
+  ul { list-style: none; padding: 0; margin: 0; font-size: 21px; }
+  li { margin: 9px 0; display: flex; gap: 12px; align-items: center; }
+  li::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #f9a8d4; flex: none; }
+  .shot { width: 340px; height: 500px; border: 0; border-radius: 16px; box-shadow: 0 30px 80px rgba(0,0,0,.45); background: #fff; flex: none; }
+  .tall .shot { height: 520px; }
+</style>
+</head>
+<body>
+  <div class="copy">
+    <span class="tag"><img src="../../extension/icons/32.png" width="22" height="22" alt=""> Free Chrome extension · open source</span>
+    <h1>WE Usage Meter</h1>
+    <p class="ar">اعرف الباقي من باقة الإنترنت الأرضي WE من شريط كروم</p>
+    <ul>
+      <li>Remaining GB on the toolbar badge</li>
+      <li>Used, total and renewal date in one click</li>
+      <li>Refreshes itself and warns when you run low</li>
+    </ul>
+  </div>
+  <iframe class="shot" src="../../extension/popup.html?demo" title="popup"></iframe>
+  <script>if (innerHeight > 700) document.body.classList.add('tall');</script>
+</body>
+</html>

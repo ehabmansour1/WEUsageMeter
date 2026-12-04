@@ -1,0 +1,12 @@
+{
+  "name": "we-usage-meter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Unofficial Chrome extension that shows your WE (Telecom Egypt) home internet quota from my.te.eg on the toolbar.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "shots": "node scripts/screenshots/shoot.mjs"
+  },
+  "license": "MIT"
+}
