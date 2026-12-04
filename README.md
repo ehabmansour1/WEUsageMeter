@@ -24,7 +24,7 @@ Checking your WE ADSL / VDSL / fiber quota means opening my.te.eg, typing your s
 
 - **Remaining GB on the badge.** The toolbar icon shows how much of your WE home internet package is left, green, then orange, then red as it runs down.
 - **Everything in one click.** Remaining, used, total, percentage left, renewal date and your WE points.
-- **Refreshes itself, invisibly.** Every 30 minutes to 12 hours (you choose), or when you press refresh. It runs in a hidden background page: no tab or window opens.
+- **Refreshes itself, invisibly.** Every 30 minutes to 12 hours (you choose), or when you press refresh. It runs in a hidden background page, so no tab opens (if your browser blocks that, it falls back to a minimized window for a few seconds).
 - **Low-quota alert.** A desktop notification when you drop below the number of GB you set.
 - **Background login.** Save your login once and the extension signs back in to my.te.eg in the background when the session expires.
 - **Light and dark mode.** Follows your system theme.

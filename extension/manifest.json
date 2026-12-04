@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "WE Usage Meter",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Shows your WE home-internet quota (my.te.eg) on the toolbar and refreshes it in the background.",
   "permissions": ["storage", "alarms", "notifications", "offscreen"],
   "host_permissions": ["https://my.te.eg/*"],

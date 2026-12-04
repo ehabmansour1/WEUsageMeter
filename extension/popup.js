@@ -32,7 +32,7 @@ const STATUS = {
   refreshing: { cls: 'info', text: 'Refreshing in the background…' },
   needLogin: { cls: 'warn', action: 'settings', actionText: 'Add login' },
   loginFailed: { cls: 'error', action: 'settings', actionText: 'Check login' },
-  error: { cls: 'error' },
+  error: { cls: 'error', action: 'settings', actionText: 'Details' },
 };
 
 function renderStatus(status) {

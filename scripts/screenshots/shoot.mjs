@@ -48,7 +48,7 @@ async function shot(url, file, w, h, { scale = 2, dark = false, light = false } 
 try {
   await shot(`${base}/extension/popup.html?demo`, 'popup.png', 340, 500, { light: true });
   await shot(`${base}/extension/popup.html?demo`, 'popup-dark.png', 340, 500, { dark: true });
-  await shot(`${base}/extension/options.html?demo`, 'options.png', 760, 1180, { scale: 1, light: true });
+  await shot(`${base}/extension/options.html?demo`, 'options.png', 760, 1480, { scale: 1, light: true });
   await shot(`${base}/scripts/screenshots/social.html`, 'social-preview.png', 1280, 640, { scale: 1 });
   await shot(`${base}/scripts/screenshots/social.html`, 'store-screenshot-1280x800.png', 1280, 800, { scale: 1 });
 } finally {

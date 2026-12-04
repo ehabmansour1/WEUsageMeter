@@ -14,9 +14,13 @@
   };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+  // step log for Settings → Diagnostics, only during a background refresh
+  const trace = (m) => { if (ctx.managed) send({ type: 'trace', m }); };
+
   window.addEventListener('message', (e) => {
-    if (e.source !== window || !e.data || e.data.__weUsage !== 1) return;
-    send({ type: 'json', url: e.data.url, data: e.data.data });
+    if (e.source !== window || !e.data) return;
+    if (e.data.__weUsage === 1) send({ type: 'json', url: e.data.url, data: e.data.data });
+    if (e.data.__weUsage === 2) trace(e.data.m);
   });
 
   // ---------- reading the overview gauges ----------
@@ -117,22 +121,27 @@
 
   let ctx = { managed: false, creds: null };
   let loggingIn = false;
+  // kept in memory: sessionStorage can be blocked inside a frame
+  let loginTries = +(safe(() => sessionStorage.getItem('weu_login_tries')) || 0);
+  function safe(f) { try { return f(); } catch (_) { return null; } }
 
   async function doLogin(pw) {
     if (loggingIn) return;
     if (!ctx.creds || !ctx.creds.number || !ctx.creds.password) {
+      trace('login form shown, but no saved login');
       send({ type: 'needLogin' });
       ctx.managed = false;
       return;
     }
-    const tries = +(sessionStorage.getItem('weu_login_tries') || 0);
-    if (tries >= 2) {
+    if (loginTries >= 2) {
       send({ type: 'loginFailed', msg: loginError() });
       ctx.managed = false;
       return;
     }
     loggingIn = true;
-    sessionStorage.setItem('weu_login_tries', String(tries + 1));
+    loginTries++;
+    safe(() => sessionStorage.setItem('weu_login_tries', String(loginTries)));
+    trace('logging in, try ' + loginTries);
     try {
       await sleep(800);
       const box = loginBox(pw);
@@ -140,11 +149,14 @@
         visible(i) && !i.readOnly && !i.closest('.ant-select') && i.getAttribute('role') !== 'combobox' &&
         !['password', 'hidden', 'checkbox', 'radio', 'submit'].includes(i.type));
       if (number) setValue(number, ctx.creds.number);
+      else trace('service number field not found');
       await ensureInternet(box);
       setValue(pw, ctx.creds.password);
       await sleep(500);
       const btn = [...box.querySelectorAll('button')].find((b) => LOGIN_BTN.test(b.textContent));
-      if (btn) btn.click();
+      if (btn) { btn.click(); trace('pressed Login'); } else trace('Login button not found');
+      const e = loginError();
+      if (e) trace('page says: ' + e);
     } finally {
       setTimeout(() => { loggingIn = false; }, 9000);
     }
@@ -156,8 +168,20 @@
   let offOverviewSince = 0;
   let emptyOverviewSince = 0;
 
+  let lastHash = null;
+  let ticks = 0;
   async function tick() {
+    try { await step(); } catch (e) { trace('script error: ' + (e && e.message)); }
+  }
+
+  async function step() {
     const hash = location.hash || '';
+    ticks++;
+    if (hash !== lastHash) { trace('at ' + (hash || '/')); lastHash = hash; }
+    else if (ticks % 10 === 0) {
+      const text = document.body ? document.body.innerText.replace(/s+/g, ' ').trim() : '';
+      trace(`still at ${hash || '/'}; page text: "${text.slice(0, 90)}"`);
+    }
     const pw = [...document.querySelectorAll('input[type="password"]')].find(visible);
     const onLogin = /login/i.test(hash) || (pw && !/accountoverview/i.test(hash));
 
@@ -177,6 +201,7 @@
           if (!emptyOverviewSince) emptyOverviewSince = Date.now();
           else if (Date.now() - emptyOverviewSince > 8000) {
             emptyOverviewSince = 0;
+            trace('overview empty for 8 s, opening the login form');
             location.hash = '#/login';
           }
         }
@@ -187,6 +212,7 @@
       // wait for two equal reads so count-up animations have settled
       if (sig === candidateSig && sig !== lastSig) {
         lastSig = sig;
+        trace('read ' + units.map((u) => `${u.name} ${u.remaining}/${u.total}`).join(', '));
         send({ type: 'dom', units });
       }
       candidateSig = sig;
@@ -205,6 +231,7 @@
 
   async function start() {
     try { ctx = (await chrome.runtime.sendMessage({ type: 'hello' })) || ctx; } catch (_) {}
+    trace(`script started in a ${inOurFrame ? 'hidden frame' : 'tab'}, saved login: ${ctx.creds ? 'yes' : 'no'}`);
     setInterval(tick, 1000);
   }
 

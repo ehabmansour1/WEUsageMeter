@@ -14,6 +14,10 @@
     } catch (_) { /* not JSON */ }
   };
 
+  const err = (m) => { try { window.postMessage({ __weUsage: 2, m: String(m).slice(0, 200) }, location.origin); } catch (_) {} };
+  window.addEventListener('error', (e) => err('page error: ' + (e.message || e.error)));
+  window.addEventListener('unhandledrejection', (e) => err('page rejection: ' + ((e.reason && e.reason.message) || e.reason)));
+
   const origFetch = window.fetch;
   window.fetch = function (input, init) {
     const p = origFetch.apply(this, arguments);

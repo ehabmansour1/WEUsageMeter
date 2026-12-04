@@ -33,6 +33,11 @@ async function init() {
   }
   if (!debug.calls.length) body.innerHTML = '<tr><td colspan="3" class="muted">Nothing yet. Open my.te.eg or press refresh.</td></tr>';
 
+  const lr = debug.lastRun;
+  $('lastRun').textContent = lr
+    ? `${new Date(lr.at).toLocaleString()} · ${lr.mode === 'frame' ? 'hidden page' : 'minimized window'} · ${lr.result}\n\n${lr.trace.join('\n')}`
+    : 'No background refresh yet.';
+
   const pick = $('rawPick');
   pick.replaceChildren();
   for (const k of Object.keys(debug.raw)) pick.append(new Option(k, k));

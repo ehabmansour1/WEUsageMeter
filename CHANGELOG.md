@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.1 (2026-12-04)
+
+- If the hidden background page cannot read the usage, the refresh falls back to a minimized, unfocused window (and keeps using it for a day) instead of failing.
+- Settings → Diagnostics shows a step-by-step log of the last background refresh, including page errors.
+- Background events are handled one at a time, so quick bursts of messages no longer overwrite each other.
+
 ## 1.1.0 (2026-12-04)
 
 - Refresh and login now run fully in the background: my.te.eg loads in a hidden offscreen page instead of a tab, so nothing opens on screen.

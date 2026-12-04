@@ -48,7 +48,7 @@
           <option value="720">Every 12 hours</option>
         </select>
       </label>
-      <p class="muted">Refreshes run hidden in the background: no tab or window opens. With a saved login it signs in to my.te.eg by itself.</p>
+      <p class="muted">Refreshes run in a hidden background page, so no tab opens. If that page cannot read my.te.eg in your browser, a minimized window is used for a few seconds instead. With a saved login it signs in to my.te.eg by itself.</p>
       <label class="check"><input id="notify" type="checkbox"> Notify me when internet quota drops to</label>
       <label class="field"><span>Low-quota threshold</span>
         <input id="threshold" type="number" min="0" step="1">
@@ -60,6 +60,8 @@
       <h2>Diagnostics</h2>
       <p class="muted">The portal API calls seen recently. If the numbers look wrong, copy the raw response (your data, keep it private) into an issue after removing personal details.</p>
       <table><thead><tr><th>Call</th><th>Quotas found</th><th>When</th></tr></thead><tbody id="calls"></tbody></table>
+      <label class="field"><span>Last background refresh</span></label>
+      <pre id="lastRun">–</pre>
       <label class="field"><span>Raw response</span><select id="rawPick"></select></label>
       <pre id="raw">–</pre>
       <div class="btns">

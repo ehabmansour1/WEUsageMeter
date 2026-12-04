@@ -1,11 +1,18 @@
 // Service worker: runs refreshes, stores usage, draws the badge.
 import { findUnits, mergeUnits, primaryUnit } from './parse.js';
 
-// Background runs load my.te.eg in a hidden frame inside an offscreen document,
-// so no tab or window ever appears. 'bg' is that frame's key below.
+// A refresh first loads my.te.eg in a hidden frame inside an offscreen document
+// ('bg' below), so nothing appears on screen. If that fails it falls back to a
+// minimized, unfocused window and remembers to use the window for a day.
 const BG = 'bg';
+const OVERVIEW = 'https://my.te.eg/echannel/#/accountoverview';
 const DEFAULTS = { intervalMin: 120, lowThreshold: 10, notify: true };
-const RUN_LIMIT_MS = 90_000;
+const LIMIT_MS = { frame: 45_000, window: 90_000 };
+const FRAME_RETRY_MS = 24 * 3600_000;
+
+// Handlers read-modify-write storage, so run them one at a time.
+let chain = Promise.resolve();
+const serial = (f) => (chain = chain.then(f, f));
 
 const local = chrome.storage.local;
 const session = chrome.storage.session;
@@ -109,34 +116,73 @@ async function onDom(tabId, units) {
   await commit(mergeUnits(units, api), 'page');
 
   const { run } = await session.get('run');
-  if (run && run.tabId === tabId) setTimeout(() => finish(tabId, 'idle'), 1500);
+  if (run && run.tabId === tabId) setTimeout(() => serial(() => finish(tabId, 'idle')), 1500);
 }
 
 // ---------- refresh runs ----------
+async function log(line) {
+  const { run } = await session.get('run');
+  if (!run) return;
+  const t = ((Date.now() - run.started) / 1000).toFixed(1);
+  run.trace = [...(run.trace || []), `+${t}s [${run.mode}] ${line}`].slice(-80);
+  await session.set({ run });
+}
+
 async function refresh() {
   const { run } = await session.get('run');
-  if (run && Date.now() - run.started < RUN_LIMIT_MS) return { busy: true };
-  await closeOffscreen();
-  await session.set({ run: { tabId: BG, started: Date.now() } });
-  await chrome.offscreen.createDocument({
-    url: 'offscreen.html',
-    reasons: [chrome.offscreen.Reason.DOM_SCRAPING],
-    justification: 'Read the WE usage numbers from my.te.eg in the background.',
-  });
+  if (run && Date.now() - run.started < LIMIT_MS[run.mode] + 10_000) return { busy: true };
+  const { frameFailedAt = 0 } = await local.get('frameFailedAt');
+  const mode = Date.now() - frameFailedAt < FRAME_RETRY_MS ? 'window' : 'frame';
   await setStatus('refreshing');
-  chrome.alarms.create('runTimeout', { delayInMinutes: RUN_LIMIT_MS / 60_000 });
+  await startRun(mode, []);
   return { started: true };
 }
 
-async function finish(tabId, state, msg = '') {
-  const { run } = await session.get('run');
-  if (!run || run.tabId !== tabId) return;
+async function startRun(mode, trace) {
+  await closeOffscreen();
+  const run = { mode, started: Date.now(), trace };
+  if (mode === 'frame') {
+    run.tabId = BG;
+    await session.set({ run });
+    await log('opening hidden page');
+    await chrome.offscreen.createDocument({
+      url: 'offscreen.html',
+      reasons: [chrome.offscreen.Reason.DOM_SCRAPING],
+      justification: 'Read the WE usage numbers from my.te.eg in the background.',
+    });
+  } else {
+    const win = await chrome.windows.create({ url: OVERVIEW, state: 'minimized', focused: false });
+    run.tabId = win.tabs[0].id;
+    run.windowId = win.id;
+    await session.set({ run });
+    await log('opened minimized window');
+  }
+  chrome.alarms.create('runTimeout', { delayInMinutes: LIMIT_MS[mode] / 60_000 });
+}
+
+async function endRun(run) {
   await session.remove('run');
   await chrome.alarms.clear('runTimeout');
-  await closeOffscreen();
+  if (run.mode === 'frame') await closeOffscreen();
+  else if (run.windowId) { try { await chrome.windows.remove(run.windowId); } catch (_) {} }
   const { json = {}, dom = {} } = await session.get(['json', 'dom']);
-  delete json[tabId]; delete dom[tabId];
+  delete json[run.tabId]; delete dom[run.tabId];
   await session.set({ json, dom });
+}
+
+async function saveTrace(run, result) {
+  const { debug = { calls: [], raw: {} } } = await local.get('debug');
+  debug.lastRun = { at: run.started, mode: run.mode, result, trace: run.trace || [] };
+  await local.set({ debug });
+}
+
+async function finish(tabId, state, msg = '') {
+  const { run: current } = await session.get('run');
+  if (!current || current.tabId !== tabId) return;
+  await log('finished: ' + state + (msg ? ' (' + msg + ')' : ''));
+  const { run } = await session.get('run');
+  await endRun(run);
+  await saveTrace(run, state);
   await setStatus(state, msg);
 }
 
@@ -146,10 +192,18 @@ async function onRunTimeout() {
   const { json = {} } = await session.get('json');
   if (json[run.tabId]) {
     await commit(json[run.tabId].units, 'api');
-    await finish(run.tabId, 'idle');
-  } else {
-    await finish(run.tabId, 'error', 'The usage page did not load in time. Try again, or open my.te.eg.');
+    return finish(run.tabId, 'idle');
   }
+  await log('no usage after ' + LIMIT_MS[run.mode] / 1000 + ' s');
+  const { run: last } = await session.get('run');
+  await endRun(last);
+  if (last.mode === 'frame') {
+    // hidden page did not work here: use a minimized window, and keep using it for a day
+    await local.set({ frameFailedAt: Date.now() });
+    return startRun('window', [...last.trace, '--- hidden page failed, trying a minimized window ---']);
+  }
+  await saveTrace(last, 'timeout');
+  await setStatus('error', 'Could not read the usage page. See Settings → Diagnostics, or open my.te.eg.');
 }
 
 async function closeOffscreen() {
@@ -161,8 +215,8 @@ chrome.runtime.onInstalled.addListener(() => { setupAlarm(); renderBadge(); });
 chrome.runtime.onStartup.addListener(() => { setupAlarm(); renderBadge(); });
 
 chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name === 'refresh') refresh();
-  if (a.name === 'runTimeout') onRunTimeout();
+  if (a.name === 'refresh') serial(refresh);
+  if (a.name === 'runTimeout') serial(onRunTimeout);
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -173,7 +227,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   // a normal my.te.eg tab is keyed by its tab id; the hidden frame has no tab
   const fromSite = /^https://my.te.eg//.test(sender.url || '');
   const tabId = sender.tab ? sender.tab.id : fromSite ? BG : null;
-  (async () => {
+  serial(async () => {
     switch (msg.type) {
       case 'hello': {
         const { run } = await session.get('run');
@@ -182,6 +236,11 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         return { managed, creds };
       }
       case 'json': return onJson(tabId, msg.url, msg.data);
+      case 'trace': {
+        const { run } = await session.get('run');
+        if (run && (run.tabId === tabId || !sender.tab)) await log(msg.m);
+        return;
+      }
       case 'dom': return onDom(tabId, msg.units);
       case 'needLogin':
         return finish(tabId, 'needLogin', 'Your WE session has ended. Save your login in Settings, or log in on my.te.eg once.');
@@ -189,6 +248,6 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         return finish(tabId, 'loginFailed', msg.msg || 'Login failed. Check the service number and password in Settings.');
       case 'refresh': return refresh();
     }
-  })().then(reply, (e) => reply({ error: String(e) }));
+  }).then(reply, (e) => reply({ error: String(e) }));
   return true;
 });
